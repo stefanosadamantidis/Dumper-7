@@ -11,6 +11,8 @@
 #include "Platform.h"
 #include "Json/json.hpp"
 
+#include "Unreal/NameArray.h"
+
 #include <fstream>
 
 inline void InitSettings()
@@ -45,6 +47,19 @@ void Generator::InitEngineCore()
 	ObjectArray::Init();
 
 	CALL_PLATFORM_SPECIFIC_FUNCTION(FName::Init);
+
+	/* Manual GNames override (e.g. when pattern-based detection fails for this game) */
+	if (Settings::Config::GNamesOffset != 0)
+	{
+		if (NameArray::TryInit(Settings::Config::GNamesOffset, Settings::Config::bGNamesIsNamePool))
+		{
+			std::cerr << "Manual GNames override initialized successfully.\n";
+		}
+		else
+		{
+			std::cerr << "Manual GNames override FAILED to initialize.\n";
+		}
+	}
 
 	Off::Init();
 	PropertySizes::Init();

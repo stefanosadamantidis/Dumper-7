@@ -715,7 +715,16 @@ void NameArray::PostInit()
 		
 		NameArray::FNameBlockOffsetBits = 0xE;
 
-		int i = ObjectArray::Num();
+		std::cerr << "NameArray::PostInit: GNames=0x" << std::hex << reinterpret_cast<uintptr_t>(GNames)
+			<< " MaxChunkIndex=0x" << Off::NameArray::MaxChunkIndex
+			<< " ByteCursor=0x" << Off::NameArray::ByteCursor
+			<< " ChunksStart=0x" << Off::NameArray::ChunksStart
+			<< " NumChunks=" << std::dec << NameArray::GetNumChunks()
+			<< " ByteCursor=" << NameArray::GetByteCursor()
+			<< " ObjectCount=" << ObjectArray::Num() << std::endl;
+
+		/* Start at the last valid index; Num() itself is out of bounds and GetByIndex does no bounds checking. */
+		int i = ObjectArray::Num() - 1;
 		while (i >= 0)
 		{
 			const int32 CurrentBlock = NameArray::GetNumChunks();
@@ -736,6 +745,8 @@ void NameArray::PostInit()
 			if (ObjNameChunkIdx > CurrentBlock)
 			{
 				NameArray::FNameBlockOffsetBits++;
+				std::cerr << "NameArray::PostInit: incremented FNameBlockOffsetBits to 0x" << std::hex << NameArray::FNameBlockOffsetBits
+					<< " (ObjNameChunkIdx=" << std::dec << ObjNameChunkIdx << " > CurrentBlock=" << CurrentBlock << ")" << std::endl;
 				i = ObjectArray::Num();
 			}
 

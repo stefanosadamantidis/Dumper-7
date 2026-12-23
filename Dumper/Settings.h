@@ -26,6 +26,12 @@ namespace Settings
 		/* Whether to unload the dumper after generation instead of waiting for F6. */
 		inline bool bShouldAutoUnload = false;
 
+		/* Manual GNames override: RVA of the FNamePool/TNameEntryArray within the main module. 0 = auto-detect. */
+		inline int32 GNamesOffset = 0;
+
+		/* Whether the GNames override points to an FNamePool (UE4.25+/UE5) instead of a TNameEntryArray. */
+		inline bool bGNamesIsNamePool = true;
+
 		void Load();
 		void DelayDumperStart();
 	};

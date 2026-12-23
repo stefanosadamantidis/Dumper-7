@@ -903,12 +903,15 @@ int32_t OffsetFinder::FindFunctionNativeFuncOffset()
 /* UClass */
 int32_t OffsetFinder::FindCastFlagsOffset()
 {
+	std::cerr << "OffsetFinder::FindCastFlagsOffset: entering..." << std::endl;
 	std::vector<std::pair<void*, EClassCastFlags>> Infos;
 
 	Infos.push_back({ ObjectArray::FindObjectFast("Actor").GetAddress(), EClassCastFlags::Actor });
 	Infos.push_back({ ObjectArray::FindObjectFast("Class").GetAddress(), EClassCastFlags::Field | EClassCastFlags::Struct | EClassCastFlags::Class });
 
-	return FindOffset(Infos);
+	const int32_t Result = FindOffset(Infos);
+	std::cerr << "OffsetFinder::FindCastFlagsOffset: done, result=0x" << std::hex << Result << std::endl;
+	return Result;
 }
 
 int32_t OffsetFinder::FindDefaultObjectOffset()

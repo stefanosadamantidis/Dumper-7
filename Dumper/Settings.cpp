@@ -206,6 +206,15 @@ void Settings::Config::Load()
 	bShouldAutoUnload = GetPrivateProfileIntA("Settings", "ShouldAutoUnload", bShouldAutoUnload, ConfigPath) != 0;
 	Settings::Debug::bExecuteSDKTestScript = GetPrivateProfileIntA("Settings", "ExecuteSDKTestScript", Settings::Debug::bExecuteSDKTestScript, ConfigPath) != 0;
 
+	GNamesOffset = GetPrivateProfileIntA("Settings", "GNamesOffset", 0, ConfigPath);
+	bGNamesIsNamePool = GetPrivateProfileIntA("Settings", "GNamesIsNamePool", 1, ConfigPath) != 0;
+
+	if (GNamesOffset != 0)
+	{
+		std::cerr << "Manual GNames override: offset 0x" << std::hex << GNamesOffset << std::dec
+			<< " (" << (bGNamesIsNamePool ? "FNamePool" : "TNameEntryArray") << ")" << "\n";
+	}
+
 	char LogFilePath[256] = {};
 	GetPrivateProfileStringA("Settings", "LogFilePath", "", LogFilePath, sizeof(LogFilePath), ConfigPath);
 

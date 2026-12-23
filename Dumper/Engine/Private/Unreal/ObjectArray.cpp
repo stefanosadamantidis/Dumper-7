@@ -506,14 +506,26 @@ UEType ObjectArray::FindObjectFast(const std::string& Name, EClassCastFlags Requ
 {
 	auto ObjArray = ObjectArray();
 
+	int DebugCount = 0;
+
 	for (UEObject Object : ObjArray)
 	{
+		if ((DebugCount++ % 0x2000) == 0)
+		{
+			std::cerr << "FindObjectFast('" << Name << "'): scanning index " << std::dec << DebugCount - 1
+				<< " / " << ObjArray.Num()
+				<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(Object.GetAddress())
+				<< " CompIdx=" << std::dec << Object.GetFName().GetCompIdx() << std::endl;
+		}
+
 		if (Object.IsA(RequiredType) && Object.GetName() == Name)
 		{
+			std::cerr << "FindObjectFast('" << Name << "'): found at index " << std::dec << DebugCount - 1 << std::endl;
 			return Object.Cast<UEType>();
 		}
 	}
 
+	std::cerr << "FindObjectFast('" << Name << "'): NOT found (scanned " << std::dec << DebugCount << " objects)" << std::endl;
 	return UEType();
 }
 
