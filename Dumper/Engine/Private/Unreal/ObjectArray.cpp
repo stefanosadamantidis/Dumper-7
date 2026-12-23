@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include "Unreal/ObjectArray.h"
+#include "Unreal/NameArray.h"
 #include "OffsetFinder/Offsets.h"
 #include "Utils.h"
 
@@ -12,6 +13,31 @@
 
 
 namespace fs = std::filesystem;
+
+/* C++ helper for SafeGetNameIntoBuffer; may crash on garbage objects/stale FNames. */
+static bool GetNameIntoBuffer(const UEObject& Obj, char* Buf, size_t BufSize)
+{
+	std::string Name = Obj.GetName();
+	const size_t Count = Name.size() < (BufSize - 1) ? Name.size() : (BufSize - 1);
+	memcpy(Buf, Name.data(), Count);
+	Buf[Count] = '\0';
+	return true;
+}
+
+/* SEH wrapper: the game's AppendString has no bounds checks and access-violates on stale
+ * object slots with garbage FNames. Catch it per-object so one bad entry doesn't kill the dump. */
+static bool SafeGetNameIntoBuffer(const UEObject& Obj, char* Buf, size_t BufSize)
+{
+	__try
+	{
+		return GetNameIntoBuffer(Obj, Buf, BufSize);
+	}
+	__except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+	{
+		Buf[0] = '\0';
+		return false;
+	}
+}
 
 constexpr inline std::array FFixedUObjectArrayLayouts =
 {
@@ -510,18 +536,62 @@ UEType ObjectArray::FindObjectFast(const std::string& Name, EClassCastFlags Requ
 
 	for (UEObject Object : ObjArray)
 	{
-		if ((DebugCount++ % 0x2000) == 0)
+		const int32 CurrentIndex = DebugCount++;
+
+		if ((CurrentIndex % 0x400) == 0)
 		{
-			std::cerr << "FindObjectFast('" << Name << "'): scanning index " << std::dec << DebugCount - 1
+			std::cerr << "FindObjectFast('" << Name << "'): scanning index " << std::dec << CurrentIndex
 				<< " / " << ObjArray.Num()
 				<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(Object.GetAddress())
 				<< " CompIdx=" << std::dec << Object.GetFName().GetCompIdx() << std::endl;
 		}
 
-		if (Object.IsA(RequiredType) && Object.GetName() == Name)
+		void* ObjPtr = Object.GetAddress();
+		if (!ObjPtr || Platform::IsBadReadPtr(ObjPtr))
 		{
-			std::cerr << "FindObjectFast('" << Name << "'): found at index " << std::dec << DebugCount - 1 << std::endl;
-			return Object.Cast<UEType>();
+			std::cerr << "FindObjectFast('" << Name << "'): skipping invalid object at index " << std::dec << CurrentIndex
+				<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(ObjPtr) << std::endl;
+			continue;
+		}
+
+		void* ClassPtr = Object.GetClass().GetAddress();
+		if (ClassPtr && Platform::IsBadReadPtr(ClassPtr))
+		{
+			std::cerr << "FindObjectFast('" << Name << "'): skipping object with bad class at index " << std::dec << CurrentIndex
+				<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(ObjPtr)
+				<< " ClassAddress=0x" << reinterpret_cast<uintptr_t>(ClassPtr) << std::endl;
+			continue;
+		}
+
+		if (Object.IsA(RequiredType))
+		{
+			/* Pre-validate the name entry content (header length + printable string bytes) before calling
+			   the game's AppendString, which has no bounds checks and crashes on garbage entries. */
+			const int32 NameIdx = Object.GetFName().GetCompIdx();
+
+			if (!NameArray::IsNameEntryUsable(NameIdx))
+			{
+				std::cerr << "FindObjectFast('" << Name << "'): skipping object with unusable name entry at index " << std::dec << CurrentIndex
+					<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(ObjPtr)
+					<< " CompIdx=" << std::dec << NameIdx << std::endl;
+				continue;
+			}
+
+			char NameBuffer[512];
+			if (!SafeGetNameIntoBuffer(Object, NameBuffer, sizeof(NameBuffer)))
+			{
+				std::cerr << "FindObjectFast('" << Name << "'): SEH caught access violation in GetName at index " << std::dec << CurrentIndex
+					<< " ObjAddress=0x" << std::hex << reinterpret_cast<uintptr_t>(ObjPtr)
+					<< " CompIdx=" << std::dec << NameIdx << " - skipping object" << std::endl;
+				continue;
+			}
+			std::string ObjName(NameBuffer);
+
+			if (ObjName == Name)
+			{
+				std::cerr << "FindObjectFast('" << Name << "'): found at index " << std::dec << CurrentIndex << std::endl;
+				return Object.Cast<UEType>();
+			}
 		}
 	}
 

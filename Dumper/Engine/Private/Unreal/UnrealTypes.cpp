@@ -315,12 +315,66 @@ void FName::InitFallback()
 }
 
 
+/* GNames-based fallback: resolves the name through our own bounds-checked NameArray instead of
+ * the game's AppendString, which access-violates on stale object slots. */
+static std::wstring GetNameViaGNames(const void* Name)
+{
+	FName Self(Name);
+	const int32 CompIdx = Self.GetCompIdx();
+
+	if (!NameArray::IsNameEntryUsable(CompIdx))
+		return L"";
+
+	std::wstring Result = NameArray::GetNameEntry(CompIdx).GetWString();
+
+	const uint32 Number = Self.GetNumber();
+	if (Number > 0)
+		Result += L'_' + std::to_wstring(Number - 1);
+
+	return Result;
+}
+
+/* SEH wrapper around the game's AppendString path. The wstring construction happens in a helper
+ * frame because __try frames cannot require object unwinding. */
+static void ToStrViaGameHelper(const void* Name, std::wstring& Out)
+{
+	Out = FName::DEBUGToStrGame(Name);
+}
+
+static bool TryToStrViaGame(const void* Name, std::wstring& Out)
+{
+	__try
+	{
+		ToStrViaGameHelper(Name, Out);
+		return !Out.empty();
+	}
+	__except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+	{
+		return false;
+	}
+}
+
 std::wstring FName::ToRawWString() const
 {
 	if (!Address)
 		return L"None";
 
-	return ToStr(Address);
+	/* Prefer our own GNames resolution when available: it is bounds-checked and cannot crash.
+	 * Falls back to the game's AppendString (SEH-guarded) if GNames is not initialized. */
+	if (Settings::Internal::bUseNamePool)
+	{
+		std::wstring GNamesResult = GetNameViaGNames(Address);
+		if (!GNamesResult.empty())
+			return GNamesResult;
+
+		return L"None";
+	}
+
+	std::wstring GameResult;
+	if (TryToStrViaGame(Address, GameResult))
+		return GameResult;
+
+	return L"None";
 }
 
 std::wstring FName::ToWString() const
@@ -409,4 +463,9 @@ std::string FName::CompIdxToString(int CmpIdx)
 void* FName::DEBUGGetAppendString()
 {
 	return (void*)(AppendString);
+}
+
+std::wstring FName::DEBUGToStrGame(const void* Name)
+{
+	return ToStr(Name);
 }

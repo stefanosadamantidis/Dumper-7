@@ -125,4 +125,7 @@ public:
 	static std::string CompIdxToString(int CmpIdx);
 
 	static void* DEBUGGetAppendString();
+
+	/* Calls the game-provided ToStr directly (used by the SEH-guarded fallback path). */
+	static std::wstring DEBUGToStrGame(const void* Name);
 };

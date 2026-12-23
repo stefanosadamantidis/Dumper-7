@@ -783,3 +783,55 @@ FNameEntry NameArray::GetNameEntry(int32 Idx)
 	return ByIndex(GNames, Idx, FNameBlockOffsetBits);
 }
 
+bool NameArray::IsNameEntryUsable(int32 Idx)
+{
+	void* Entry = ByIndex(GNames, Idx, FNameBlockOffsetBits);
+	if (!Entry || Platform::IsBadReadPtr(Entry))
+		return false;
+
+	uint8* EntryBytes = static_cast<uint8*>(Entry);
+
+	const uint16 Header = *reinterpret_cast<uint16*>(EntryBytes + Off::FNameEntry::NamePool::HeaderOffset);
+	const int32 Len = Header >> FNameEntry::FNameEntryLengthShiftCount;
+	const bool bWide = Header & FNameEntry::NameWideMask;
+
+	/* Real game names are far below this; a garbage header yields huge lengths. */
+	if (Len > 0x400)
+		return false;
+
+	if (Len == 0)
+	{
+		/* Number-redirect entry: points at another entry plus an instance number. */
+		const int32 EntryIdOffset = Off::FNameEntry::NamePool::StringOffset + ((Off::FNameEntry::NamePool::StringOffset == 6) * 2);
+		const int32 NextIdx = *reinterpret_cast<int32*>(EntryBytes + EntryIdOffset);
+
+		if (NextIdx < 0 || NextIdx > 0x1000000)
+			return false;
+
+		void* NextEntry = ByIndex(GNames, NextIdx, FNameBlockOffsetBits);
+		if (!NextEntry || Platform::IsBadReadPtr(NextEntry))
+			return false;
+
+		const uint16 NextHeader = *reinterpret_cast<uint16*>(static_cast<uint8*>(NextEntry) + Off::FNameEntry::NamePool::HeaderOffset);
+		return (NextHeader >> FNameEntry::FNameEntryLengthShiftCount) <= 0x400;
+	}
+
+	const uint8* Str = EntryBytes + Off::FNameEntry::NamePool::StringOffset;
+	const int32 ByteLen = Len * (bWide ? 2 : 1);
+
+	if (Platform::IsBadReadPtr(Str) || Platform::IsBadReadPtr(Str + ByteLen - 1))
+		return false;
+
+	for (int32 i = 0; i < ByteLen; i++)
+	{
+		if (bWide && (i % 2) == 1)
+			continue; /* high byte of wchar */
+
+		const uint8 c = Str[i];
+		if (c < 0x20 || c > 0x7E)
+			return false;
+	}
+
+	return true;
+}
+

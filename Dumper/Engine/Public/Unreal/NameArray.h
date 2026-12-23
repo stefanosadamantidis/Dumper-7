@@ -71,4 +71,8 @@ public:
 
 	static FNameEntry GetNameEntry(const void* Name);
 	static FNameEntry GetNameEntry(int32 Idx);
+
+	/* Validates that the name entry for Idx has a sane header (length/wide flag) and printable string
+	 * content. The game's AppendString has no bounds checks and crashes on garbage entries. */
+	static bool IsNameEntryUsable(int32 Idx);
 };
